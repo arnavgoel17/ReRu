@@ -17,6 +17,12 @@ Because ReRu is pre-1.0, minor versions may include breaking changes.
 
 ### Added
 
+- Added sparse arrays and the `AR*` command family, including independent
+  insertion cursors, ring resizing, ranges, predicates and aggregates. Arrays
+  participate in snapshots, AOF rewrite/reload, replication and Cluster
+  migration. Redis array RDB encoding, regex predicates and `ARINFO FULL`
+  remain explicitly unsupported.
+
 - Added `GEORADIUS`, `GEORADIUSBYMEMBER`, and their `_RO` variants using
   the existing geo search engine, with decorated replies, count/order options,
   and sorted-set `STORE`/`STOREDIST` destinations.

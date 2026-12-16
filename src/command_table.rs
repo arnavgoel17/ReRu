@@ -6,6 +6,24 @@ use std::sync::LazyLock;
 const COMMANDS: &[&str] = &[
     "acl|whoami",
     "append",
+    "arcount",
+    "ardel",
+    "ardelrange",
+    "arget",
+    "argetrange",
+    "argrep",
+    "arinfo",
+    "arinsert",
+    "arlastitems",
+    "arlen",
+    "armget",
+    "armset",
+    "arnext",
+    "arop",
+    "arring",
+    "arscan",
+    "arseek",
+    "arset",
     "asking",
     "auth",
     "bgrewriteaof",
@@ -352,7 +370,8 @@ fn metadata(name: &str) -> Metadata {
         "publish" => 3,
         "getbit" => 3,
         "llen" => 2,
-        _ => panic!("missing command arity metadata: {name}"),
+        _ => crate::arrays::arity(name.as_bytes())
+            .unwrap_or_else(|| panic!("missing command arity metadata: {name}")),
     };
 
     let (first_key, last_key, key_step) = match name {

@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod aof;
+mod arrays;
 mod auth;
 mod bitmaps;
 mod cache;
@@ -47,6 +48,7 @@ enum Value {
     Set(HashSet<Vec<u8>>),
     SortedSet(sorted_sets::SortedSet),
     VectorSet(vector_sets::VectorSet),
+    Array(arrays::SparseArray),
 }
 
 /// A key deadline: the monotonic instant used for expiry decisions and the
@@ -281,6 +283,7 @@ fn is_mutating(command: &[Vec<u8>]) -> bool {
                 .is_some_and(|name| name.eq_ignore_ascii_case(b"SET")))
         || cache::is_mutating(command)
         || geo::is_mutating(command)
+        || arrays::is_mutating(command)
         || list_ops::is_mutating(command)
         || hyperloglog::is_mutating(command)
         || bitmaps::is_mutating(command)
@@ -333,6 +336,7 @@ fn record_write(store: &Store, command: &[Vec<u8>], response: &[u8]) {
         || stream_groups::valid_arity(command).is_some()
         || rdb::valid_arity(command).is_some()
         || geo::valid_arity(command).is_some()
+        || arrays::valid_arity(command).is_some()
         || list_ops::valid_arity(command).is_some()
         || hyperloglog::valid_arity(command).is_some()
         || bitmaps::valid_arity(command).is_some()
@@ -1276,6 +1280,8 @@ fn execute_command(
         response
     } else if let Some(response) = rdb::execute(command, store) {
         response
+    } else if let Some(response) = arrays::execute(command, store) {
+        response
     } else if let Some(response) = geo::execute(command, store) {
         response
     } else if let Some(response) = list_ops::execute(command, store) {
@@ -1631,6 +1637,7 @@ fn execute_command(
                 Some(Value::Set(_)) => b"+set\r\n".to_vec(),
                 Some(Value::SortedSet(_)) => b"+zset\r\n".to_vec(),
                 Some(Value::VectorSet(_)) => b"+vectorset\r\n".to_vec(),
+                Some(Value::Array(_)) => b"+array\r\n".to_vec(),
                 None => b"+none\r\n".to_vec(),
             }
         }

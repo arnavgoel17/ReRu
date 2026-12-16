@@ -7,6 +7,7 @@ tests; it does not certify complete compatibility with Redis.
 
 | Area | Commands | Current scope |
 | --- | --- | --- |
+| Sparse arrays | `ARSET`, `ARMSET`, `ARGET`, `ARMGET`, `ARDEL`, `ARDELRANGE`, `ARLEN`, `ARCOUNT`, `ARNEXT`, `ARSEEK`, `ARINSERT`, `ARRING`, `ARGETRANGE`, `ARSCAN`, `ARLASTITEMS`, `AROP`, `ARGREP`, `ARINFO` | Binary-safe sparse positions, independent insertion cursor, ring resizing, ranges, scanning, numeric/bitwise aggregates and text predicates |
 | Connection | `PING`, `ECHO`, `HELLO`, `SELECT`, `RESET`, `CLIENT ID`, `CLIENT SETNAME`, `CLIENT GETNAME`, `CLIENT SETINFO`, `CLIENT INFO`, `CLIENT KILL`, `CLIENT LIST`, `CLIENT REPLY`, `CLIENT UNBLOCK` | RESP2 handshake, optional inline authentication/name, database 0 selection, live connection listing, targeted disconnects, release of blocked clients by ID with the timeout or error reason, reply suppression and context reset |
 | Strings/cache | `SET`, `GET`, `INCR`, `GETEX`, `GETDEL`, `MGET`, `MSET`, `MSETNX`, `APPEND`, `STRLEN`, `SETNX`, `SETEX`, `PSETEX`, `GETSET`, `INCRBY`, `INCRBYFLOAT`, `DECR`, `DECRBY`, `GETRANGE`, `SUBSTR`, `SETRANGE`, `LCS` | Binary values; SET NX/XX/GET/EX/PX/EXAT/PXAT/KEEPTTL; GETEX expiry/PERSIST; multi-key access, numeric arithmetic and byte ranges; longest common subsequence with LEN/IDX/MINMATCHLEN/WITHMATCHLEN |
 | Lists | `RPUSH`, `LPUSH`, `LPUSHX`, `RPUSHX`, `LRANGE`, `LLEN`, `LINDEX`, `LSET`, `LINSERT`, `LTRIM`, `LREM`, `LPOS`, `LPOP`, `RPOP`, `RPOPLPUSH`, `LMOVE`, `BLPOP`, `BRPOP`, `BLMOVE`, `BRPOPLPUSH`, `LMPOP`, `BLMPOP` | Multiple elements, negative indexes, edits, moves, position search, single/multi-key blocking pops and moves with timeout |
@@ -44,7 +45,7 @@ entries, and `COMMAND COUNT` counts those entries. Redis documents
 [`COMMAND COUNT`](https://redis.io/docs/latest/commands/command-count/), and
 [`COMMAND INFO`](https://redis.io/docs/latest/commands/command-info/).
 
-ReRu lists **252 commands and subcommands**. Of these, **246 match (53.6%)** the
+ReRu lists **270 commands and subcommands**. Of these, **264 match (57.5%)** the
 459 entries in the pinned Redis 8.10.2 command JSON inventory. The other six
 are vector commands absent from that inventory. This measures command names.
 Run
@@ -65,6 +66,31 @@ only a value of the expected type does. Once data is available, the scan still
 reports WRONGTYPE when an earlier key in the list has another type, and XREAD
 reports it when any stream has another type. An existing wrong type errors on
 the first call.
+
+Sparse arrays store only occupied binary-safe positions. `ARLEN` follows the
+highest occupied index, `ARCOUNT` counts occupied positions, and `ARNEXT`
+tracks an independent cursor. `ARSET` and `ARMSET` do not move that cursor.
+Indices from 0 through 2^64-2 are supported, and `ARSEEK` accepts 2^64-1 to
+exhaust insertion. Large unsigned reply values use bulk strings as in Redis.
+Range endpoints are inclusive, and reversed endpoints reverse read order.
+`ARGETRANGE` rejects more than 1,000,000 positions. `ARSCAN` visits occupied
+positions with optional `LIMIT`. Rings rotate and resize occupied positions
+without allocating holes. Removing the last element removes its key.
+
+`AROP` supports `SUM`, `MIN`, `MAX`, `AND`, `OR`, `XOR`, `MATCH` and `USED`.
+`ARGREP` supports `EXACT`, substring `MATCH`, `GLOB`, `AND`/`OR`, `NOCASE`,
+`LIMIT` and `WITHVALUES`. The `RE` predicate explicitly errors, pending a
+regular-expression implementation and dependency decision. `ARINFO` reports
+Redis's count, length and cursor fields. Its allocation fields use logical
+per-position accounting (`slice-size` 1), and differ from Redis's
+adaptive slice directory. `ARINFO FULL` explicitly errors.
+
+Arrays participate in key TTL, COPY/RENAME, WATCH/MULTI, noeviction rollback,
+ReRu snapshots and AOF rewrite/reload, replica updates and Cluster migration.
+Redis RDB array encoding (type 28) is explicitly rejected on import, RESTORE,
+DUMP and SAVE/BGSAVE. This implementation does not claim array RDB
+interoperability. `tests/arrays.rs` covers exact RESP and lifecycle behavior,
+with Redis 8.10.2 differential checks enabled by `RERU_REDIS_REFERENCE_PORT`.
 
 Geo search scans the sorted set, then filters and sorts candidates. This is
 slower than Redis's geohash-area query for large datasets. Coordinates are

@@ -6,6 +6,7 @@ use std::cmp::Ordering;
 
 const MIN_EXPONENT: i32 = -16445;
 const MAX_EXPONENT: i32 = 16320;
+const MAX_NUMERIC_BYTES: usize = 5120;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Magnitude(Vec<u32>);
@@ -100,7 +101,7 @@ impl Magnitude {
     }
 }
 
-fn divide(mut numerator: Magnitude, denominator: &Magnitude, sticky: bool) -> u128 {
+fn divide(mut numerator: Magnitude, denominator: &Magnitude) -> u128 {
     let mut quotient = 0u128;
     while numerator.compare(denominator) != Ordering::Less {
         let mut shift = numerator.bits() - denominator.bits();
@@ -116,8 +117,7 @@ fn divide(mut numerator: Magnitude, denominator: &Magnitude, sticky: bool) -> u1
     let rounding = numerator.shift(1).compare(denominator);
     quotient
         + u128::from(
-            rounding == Ordering::Greater
-                || rounding == Ordering::Equal && (sticky || quotient & 1 != 0),
+            rounding == Ordering::Greater || rounding == Ordering::Equal && quotient & 1 != 0,
         )
 }
 
@@ -181,12 +181,7 @@ impl Number {
         }
     }
 
-    fn ratio(
-        negative: bool,
-        mut numerator: Magnitude,
-        mut denominator: Magnitude,
-        sticky: bool,
-    ) -> Option<Self> {
+    fn ratio(negative: bool, mut numerator: Magnitude, mut denominator: Magnitude) -> Option<Self> {
         if numerator.bits() == 0 {
             return Some(Self::Finite {
                 negative,
@@ -214,7 +209,7 @@ impl Number {
         } else {
             denominator = denominator.shift(exponent as usize);
         }
-        let rounded = Self::rounded(negative, divide(numerator, &denominator, sticky), exponent);
+        let rounded = Self::rounded(negative, divide(numerator, &denominator), exponent);
         match rounded {
             Self::Infinity(_) | Self::Finite { significand: 0, .. } => None,
             _ => Some(rounded),
@@ -222,6 +217,9 @@ impl Number {
     }
 
     pub(super) fn parse(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() >= MAX_NUMERIC_BYTES {
+            return None;
+        }
         let text = std::str::from_utf8(bytes).ok()?;
         let (negative, text) = if let Some(rest) = text.strip_prefix('-') {
             (true, rest)
@@ -242,10 +240,8 @@ impl Number {
         let mut numerator = Magnitude::default();
         let mut fraction = 0i32;
         let mut kept = 0i32;
-        let mut dropped = 0i32;
         let mut dot = false;
         let mut seen = false;
-        let mut sticky = false;
         for byte in body.bytes() {
             if byte == b'.' && !dot {
                 dot = true;
@@ -259,17 +255,9 @@ impl Number {
             if numerator.bits() == 0 && byte == b'0' {
                 continue;
             }
-            // Every binary80 rounding boundary has a terminating decimal
-            // expansion shorter than this prefix. Remaining digits only
-            // distinguish an exact tie from a value above that tie.
-            if kept < 17000 {
-                numerator.multiply(10);
-                numerator.add_digit(u32::from(byte - b'0'));
-                kept += 1;
-            } else {
-                dropped += 1;
-                sticky |= byte != b'0';
-            }
+            numerator.multiply(10);
+            numerator.add_digit(u32::from(byte - b'0'));
+            kept += 1;
         }
         if !seen {
             return None;
@@ -281,7 +269,7 @@ impl Number {
                 exponent: 0,
             });
         }
-        let scale = explicit.checked_sub(fraction)?.checked_add(dropped)?;
+        let scale = explicit.checked_sub(fraction)?;
         let magnitude = scale.checked_add(kept)?;
         if !(-4950..=4933).contains(&magnitude) {
             return None;
@@ -292,7 +280,7 @@ impl Number {
         } else {
             denominator.power10((-scale) as usize);
         }
-        Self::ratio(negative, numerator, denominator, sticky)
+        Self::ratio(negative, numerator, denominator)
     }
 
     fn hex(text: &str, negative: bool) -> Option<Self> {
@@ -303,11 +291,8 @@ impl Number {
         };
         let mut numerator = Magnitude::default();
         let mut fraction = 0i32;
-        let mut kept = 0i32;
-        let mut dropped = 0i32;
         let mut dot = false;
         let mut seen = false;
-        let mut sticky = false;
         for byte in body.bytes() {
             if byte == b'.' && !dot {
                 dot = true;
@@ -319,14 +304,8 @@ impl Number {
             if numerator.bits() == 0 && digit == 0 {
                 continue;
             }
-            if kept < 5000 {
-                numerator.multiply(16);
-                numerator.add_digit(digit);
-                kept += 1;
-            } else {
-                dropped += 1;
-                sticky |= digit != 0;
-            }
+            numerator.multiply(16);
+            numerator.add_digit(digit);
         }
         if !seen {
             return None;
@@ -338,9 +317,7 @@ impl Number {
                 exponent: 0,
             });
         }
-        let scale = explicit
-            .checked_sub(fraction.checked_mul(4)?)?
-            .checked_add(dropped.checked_mul(4)?)?;
+        let scale = explicit.checked_sub(fraction.checked_mul(4)?)?;
         let magnitude = (numerator.bits() as i32).checked_add(scale)?;
         if !(-16445..=16385).contains(&magnitude) {
             return None;
@@ -351,7 +328,7 @@ impl Number {
         } else {
             denominator = denominator.shift((-scale) as usize);
         }
-        Self::ratio(negative, numerator, denominator, sticky)
+        Self::ratio(negative, numerator, denominator)
     }
 
     pub(super) fn add(self, other: Self) -> Self {
@@ -516,7 +493,7 @@ impl Number {
         } else {
             denominator.power10((-scale) as usize);
         }
-        let mut digits = divide(numerator, &denominator, false);
+        let mut digits = divide(numerator, &denominator);
         if digits == 100_000_000_000_000_000 {
             digits /= 10;
             decimal += 1;

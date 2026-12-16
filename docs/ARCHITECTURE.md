@@ -156,10 +156,10 @@ Redis RDB array encoding is explicitly unsupported.
 `arrays/numeric.rs` implements the extended numeric range used by array
 aggregates with a 64-bit binary significand. Parsing, addition and 17-digit
 reply rounding use integer arithmetic, including decimal and hexadecimal
-inputs, infinities, cancellation and nonzero subnormals. The bounded parsing
-prefix covers every rounding boundary in that range, with a sticky bit for
-remaining input digits. This keeps aggregate replies independent of the host
-C floating-point ABI and adds no runtime dependency.
+inputs, infinities, cancellation and nonzero subnormals. Numeric strings must
+be shorter than Redis's 5120-byte conversion limit. This bounds parsing work
+and keeps aggregate replies independent of the host C floating-point ABI,
+without adding a runtime dependency.
 
 `save_and_publish` is the single write-out point:
 

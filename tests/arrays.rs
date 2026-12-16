@@ -39,26 +39,48 @@ fn array_info_reports_exact_sparse_metadata() {
 }
 
 #[test]
-fn array_numeric_rounding_keeps_sticky_digits_after_bounded_prefixes() {
+fn array_numeric_rounding_and_text_length_match_redis() {
     let server = Server::start();
     let mut c = Client::new(&server);
     let half = "1.0000000000000000000542101086242752217003726400434970855712890625";
-    let above = format!("{half}{}1", "0".repeat(17001));
-    let hex_above = format!("0x1.0000000000000001{}1", "0".repeat(5001));
+    let above = format!("{half}{}1", "0".repeat(1000));
+    let hex_above = format!("0x1.0000000000000001{}1", "0".repeat(1000));
+    let accepted = format!("1.{}", "0".repeat(5117));
+    let rejected = format!("1.{}", "0".repeat(5118));
+    let mut reference = std::env::var("RERU_REDIS_REFERENCE_PORT")
+        .ok()
+        .map(|port| Client::on_port(port.parse().unwrap()));
     for (value, expected) in [
         (half, b"0".as_slice()),
         (above.as_str(), b"1.0842021724855044e-19".as_slice()),
         (hex_above.as_str(), b"1.0842021724855044e-19".as_slice()),
+        (accepted.as_str(), b"0".as_slice()),
+        (rejected.as_str(), b"-1".as_slice()),
     ] {
         c.call(&[b"DEL", b"rounded"]);
         assert_eq!(
             c.call(&[b"ARSET", b"rounded", b"0", value.as_bytes(), b"-1"]),
             integer(2)
         );
-        assert_eq!(
-            c.call(&[b"AROP", b"rounded", b"0", b"1", b"SUM"]),
-            bulk(expected)
-        );
+        let actual = c.call(&[b"AROP", b"rounded", b"0", b"1", b"SUM"]);
+        assert_eq!(actual, bulk(expected));
+        if let Some(reference) = &mut reference {
+            reference.call(&[b"DEL", b"rounded-reference"]);
+            reference.call(&[
+                b"ARSET",
+                b"rounded-reference",
+                b"0",
+                value.as_bytes(),
+                b"-1",
+            ]);
+            assert_eq!(
+                actual,
+                reference.call(&[b"AROP", b"rounded-reference", b"0", b"1", b"SUM"])
+            );
+        }
+    }
+    if let Some(reference) = &mut reference {
+        reference.call(&[b"DEL", b"rounded-reference"]);
     }
 }
 

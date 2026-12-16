@@ -78,6 +78,7 @@ positions with optional `LIMIT`. Rings rotate and resize occupied positions
 without allocating holes. Removing the last element removes its key.
 
 `AROP` supports `SUM`, `MIN`, `MAX`, `AND`, `OR`, `XOR`, `MATCH` and `USED`.
+Numeric conversion skips strings of 5120 bytes or more, matching Redis.
 `ARGREP` supports `EXACT`, substring `MATCH`, `GLOB`, `AND`/`OR`, `NOCASE`,
 `LIMIT` and `WITHVALUES`. The `RE` predicate explicitly errors, pending a
 regular-expression implementation and dependency decision. `ARINFO` reports
